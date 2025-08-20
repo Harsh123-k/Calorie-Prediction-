@@ -1,0 +1,88 @@
+import streamlit as st
+import pandas as pd
+import numpy as np
+import joblib
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.preprocessing import OneHotEncoder
+from PIL import Image
+
+# Load and prepare data for fitting the model
+@st.cache_data
+def load_data():
+    df = pd.read_csv('exercise_dataset.csv')
+    df.rename(columns={df.columns[0]: 'Activity'}, inplace=True)
+    melted_df = df.melt(id_vars=['Activity', 'Calories per kg'],
+                        value_vars=['130 lb', '155 lb', '180 lb', '205 lb'],
+                        var_name='Weight',
+                        value_name='Calories')
+    melted_df['Weight'] = melted_df['Weight'].str.replace(' lb', '').astype(int)
+    return melted_df
+
+# Fit the model
+@st.cache_resource
+def train_model(data):
+    encoder = OneHotEncoder(sparse_output=False)
+    X_encoded = encoder.fit_transform(data[['Activity']])
+    activity_df = pd.DataFrame(X_encoded, columns=encoder.get_feature_names_out(['Activity']))
+    features = pd.concat([activity_df, data[['Weight']].reset_index(drop=True)], axis=1)
+    target = data['Calories']
+    model = RandomForestRegressor(n_estimators=200, max_depth=10, random_state=42)
+    model.fit(features, target)
+    return model, encoder
+
+# Main UI
+def main():
+    st.set_page_config(page_title="Calories Burned Predictor", page_icon="🔥", layout="wide")
+    st.markdown("""
+        <style>
+        body { background-color: #f7f9fc; }
+        .main-title { text-align: center; font-size: 3rem; color: #FF4B4B; margin-bottom: 10px; }
+        .sub-text { text-align: center; font-size: 1.3rem; color: #4f4f4f; margin-bottom: 30px; }
+        .footer { text-align: center; font-size: 0.9rem; color: gray; margin-top: 50px; }
+        .stButton>button { width: 100%; border-radius: 8px; font-size: 1.1rem; background: linear-gradient(to right, #ff416c, #ff4b2b); color: white; }
+        </style>
+    """, unsafe_allow_html=True)
+
+    st.markdown("<h1 class='main-title'>🔥 Calories Burned Predictor</h1>", unsafe_allow_html=True)
+    st.markdown("<p class='sub-text'>Estimate your calorie burn per hour based on weight and activity 🚴‍♂️</p>", unsafe_allow_html=True)
+
+    st.image("https://cdn-icons-png.flaticon.com/512/3595/3595455.png", width=120)
+
+    st.markdown("---")
+
+    data = load_data()
+    model, encoder = train_model(data)
+
+    with st.container():
+        col1, col2 = st.columns(2)
+
+        with col1:
+            activity = st.selectbox("🏋️ Select Activity", sorted(data['Activity'].unique()))
+
+        with col2:
+            weight = st.slider("⚖️ Select Your Weight (lbs)", min_value=90, max_value=300, value=150, step=5)
+
+    activity_encoded = encoder.transform([[activity]])
+    activity_df = pd.DataFrame(activity_encoded, columns=encoder.get_feature_names_out(['Activity']))
+    input_features = pd.concat([activity_df, pd.DataFrame([[weight]], columns=['Weight'])], axis=1)
+
+    st.markdown("<div style='text-align:center;'>", unsafe_allow_html=True)
+    predict_btn = st.button("🔍 Predict Calories Burned")
+    st.markdown("</div>", unsafe_allow_html=True)
+
+    if predict_btn:
+        prediction = model.predict(input_features)[0]
+        st.success(f"🔥 Estimated Calories Burned: {prediction:.2f} kcal")
+        st.balloons()
+
+    st.markdown("""
+    <div class='footer'>
+        <hr>
+        Made with ❤️ by <strong>Your Name</strong> | B.Tech CSE 2nd Year<br>
+        Connect on <a href='https://www.linkedin.com' target='_blank'>LinkedIn</a>
+    </div>
+    """, unsafe_allow_html=True)
+
+if __name__ == '__main__':
+    main()
+
